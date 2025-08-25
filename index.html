@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Word Seeking Meaning</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      background: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
+      position: relative;
+    }
+    body::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: url('https://www.transparenttextures.com/patterns/cubes.png');
+      opacity: 0.08;
+      z-index: 0;
+    }
+    h2 {
+      z-index: 1;
+      color: #2d3a4b;
+      margin-bottom: 18px;
+      font-weight: 600;
+      letter-spacing: 1px;
+    }
+    label {
+      z-index: 1;
+      font-size: 1rem;
+      color: #2d3a4b;
+      margin-bottom: 8px;
+    }
+    #wordInput {
+      z-index: 1;
+      padding: 10px 14px;
+      border: 1px solid #bfcad6;
+      border-radius: 6px;
+      font-size: 1rem;
+      outline: none;
+      margin-right: 10px;
+      transition: border-color 0.2s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    #wordInput:focus {
+      border-color: #6a8dff;
+    }
+    #searchBtn {
+      z-index: 1;
+      padding: 10px 18px;
+      background: linear-gradient(90deg, #6a8dff 0%, #4e54c8 100%);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 500;
+      box-shadow: 0 2px 6px rgba(106,141,255,0.12);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    #searchBtn:disabled {
+      background: #bfcad6;
+      cursor: not-allowed;
+    }
+    #result {
+      z-index: 1;
+      margin-top: 24px;
+      padding: 24px 28px;
+      background: #fff;
+      border-radius: 14px;
+      width: 480px;
+      box-shadow: 0px 4px 16px rgba(46, 54, 80, 0.13);
+      border: 1px solid #e3eafc;
+      font-size: 1.05rem;
+      color: #2d3a4b;
+      text-align: left;
+    }
+    #loading {
+      z-index: 1;
+      font-size: 1.1rem;
+      color: #4e54c8;
+      font-weight: 500;
+    }
+    ul {
+      margin: 5px 0 12px 20px;
+    }
+    @media (max-width: 500px) {
+      #result {
+        width: 95vw;
+        padding: 16px 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h2>📖 Word Seeking Meaning</h2>
+  <label for="wordInput">Enter a word:</label>
+  <input type="text" id="wordInput" placeholder="Enter a word" aria-label="Word input" />
+  <button id="searchBtn" onclick="getMeaning()">Search</button>
+  <div id="result"></div>
+  <div id="loading" style="display:none;margin-top:10px;">🔄 Loading...</div>
+
+  <script>
+    const wordInput = document.getElementById("wordInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const resultDiv = document.getElementById("result");
+    const loadingDiv = document.getElementById("loading");
+
+    wordInput.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        getMeaning();
+      }
+    });
+
+    async function getMeaning() {
+      const word = wordInput.value.trim();
+      if (!word) {
+        resultDiv.innerHTML = "<span style='color:red;'>Please enter a word.</span>";
+        return;
+      }
+      searchBtn.disabled = true;
+      loadingDiv.style.display = "block";
+      resultDiv.innerHTML = "";
+      try {
+        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+        if (!res.ok) throw new Error("Network error");
+        const data = await res.json();
+
+        if (data.title) {
+          resultDiv.innerHTML = "❌ Word not found!";
+        } else {
+          const meanings = data[0].meanings || [];
+          let meaningHTML = "";
+
+          meanings.forEach(m => {
+            meaningHTML += `<p><b>${m.partOfSpeech}:</b></p><ul>`;
+            (m.definitions || []).forEach(d => {
+              meaningHTML += `<li>${d.definition} ${d.example ? `<i>(Example: ${d.example})</i>` : ""}</li>`;
+            });
+            meaningHTML += "</ul>";
+          });
+
+          // Collect synonyms
+          let synonymsSet = new Set();
+          meanings.forEach(m => {
+            (m.synonyms || []).forEach(s => synonymsSet.add(s));
+            (m.definitions || []).forEach(d => (d.synonyms || []).forEach(s => synonymsSet.add(s)));
+          });
+          const synonyms = synonymsSet.size ? [...synonymsSet].slice(0, 10).join(", ") : "No synonyms.";
+
+          // Collect antonyms
+          let antonymsSet = new Set();
+          meanings.forEach(m => {
+            (m.antonyms || []).forEach(a => antonymsSet.add(a));
+            (m.definitions || []).forEach(d => (d.antonyms || []).forEach(a => antonymsSet.add(a)));
+          });
+          const antonyms = antonymsSet.size ? [...antonymsSet].slice(0, 10).join(", ") : "No antonyms.";
+
+          const phonetics = data[0].phonetics || [];
+          const audio = phonetics.find(p => p.audio)?.audio;
+          const phoneticText = phonetics.find(p => p.text)?.text || "";
+
+          resultDiv.innerHTML = `
+            <p><b>Word:</b> ${word} ${phoneticText ? `<span style='color:gray;'>[${phoneticText}]</span>` : ""}</p>
+            ${meaningHTML}
+            <p><b>Synonyms:</b> ${synonyms}</p>
+            <p><b>Antonyms:</b> ${antonyms}</p>
+            ${audio ? `<button onclick="new Audio('${audio}').play()">🔊 Pronounce</button>` : ""}
+            <div id="translation" style="margin-top:15px; color:#444;"><i>Translating to Hindi...</i></div>
+          `;
+
+          // Translate to Hindi
+          translateToHindi(word);
+        }
+      } catch (err) {
+        resultDiv.innerHTML = `<span style='color:red;'>Error: ${err.message}</span>`;
+      } finally {
+        searchBtn.disabled = false;
+        loadingDiv.style.display = "none";
+      }
+    }
+
+    async function translateToHindi(word) {
+      try {
+        const res = await fetch(`https://api.mymemory.translated.net/get?q=${word}&langpair=en|hi`);
+        const data = await res.json();
+        const translation = data.responseData.translatedText || "Translation not found.";
+        document.getElementById("translation").innerHTML = `<b>Hindi Meaning:</b> ${translation}`;
+      } catch {
+        document.getElementById("translation").innerHTML = "<b>Hindi Meaning:</b> Not available.";
+      }
+    }
+  </script>
+</body>
+</html>
